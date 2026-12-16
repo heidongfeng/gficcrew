@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 // Shared with src/pages/rss.xml.ts, which stamps the same date onto each feed item as
 // <pubDate>. The reasoning behind it lives in that file.
 import { lastmodFor } from './scripts/lastmod.mjs';
@@ -48,6 +49,51 @@ const OUT_DIR = VARIANT === 'cn' ? 'dist-cn' : 'dist-global';
 const MODE_ENV = readModeEnv(VARIANT);
 const ICP = VARIANT === 'cn' ? process.env.PUBLIC_ICP || MODE_ENV.PUBLIC_ICP || '' : '';
 
+/**
+ * 国内站后台的静态资源名。
+ *
+ * .cn 的 /admin/index.html 由服务器上的发布脚本从 dist-cn/admin 原样拷进站点，
+ * 页面里的资源引用是 Astro 生成的 /_astro/admin.<hash>.js|css。麻烦在于国内站的兜底同步
+ * （scripts/server-pull.sh）按内容包覆盖站点，而内容包（scripts/package-cn.mjs）会过滤掉
+ * /_astro/admin.*，于是每次整点同步都会把它们删掉，后台只剩一张打不开的空页面
+ * （2026-12-16 线上就是这个状态）。
+ *
+ * 构建完把后台引用的资源改名成 gfic-admin-assets.<...>：它仍留在 /_astro/ 下（双变体
+ * 资源一致性检查只比非哈希文件，改名不会被判成「两个变体不一致」），但不再命中内容包的
+ * 过滤规则，因此发布和兜底同步都会带上它；路径里仍含 "admin-assets" 字样，
+ * server-pull.sh 里那句后台资源路径校验照旧通过。
+ */
+function cnAdminAssets() {
+  return {
+    name: 'gfic-cn-admin-assets',
+    hooks: {
+      'astro:build:done': async ({ dir }) => {
+        if (VARIANT !== 'cn') return;
+        const root = dir instanceof URL ? fileURLToPath(dir) : String(dir);
+        const adminHtml = path.join(root, 'admin', 'index.html');
+        if (!fs.existsSync(adminHtml)) return;
+
+        let html = fs.readFileSync(adminHtml, 'utf8');
+        const refs = new Set([...html.matchAll(/\/_astro\/(admin[.-][^"')\s]+)/g)].map((m) => m[1]));
+        const renamed = new Map();
+        for (const name of refs) {
+          const from = path.join(root, '_astro', name);
+          if (!fs.existsSync(from)) continue;
+          const to = name.replace(/^admin[.-]/, 'gfic-admin-assets.');
+          fs.renameSync(from, path.join(root, '_astro', to));
+          renamed.set(name, to);
+        }
+        if (!renamed.size) return;
+        html = html.replace(/\/_astro\/([^"')\s]+)/g, (whole, name) =>
+          renamed.has(name) ? `/_astro/${renamed.get(name)}` : whole,
+        );
+        fs.writeFileSync(adminHtml, html);
+        console.log(`后台资源已改为 gfic-admin-assets.*（${renamed.size} 个文件）`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: SITE_URL,
   outDir: OUT_DIR,
@@ -65,6 +111,7 @@ export default defineConfig({
         return lastmod ? { ...item, lastmod } : item;
       },
     }),
+    cnAdminAssets(),
   ],
   markdown: {
     shikiConfig: { theme: 'github-light', wrap: true },

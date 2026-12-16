@@ -41,9 +41,27 @@ const enDate = (iso, opts) =>
     timeZone: 'UTC',
   });
 
+/**
+ * An evening event that finishes at midnight is stored as 00:00 on the following day,
+ * because that is what 00:00 means in a date-time field. It is still one evening: the
+ * detail page should read "26 December 2026" and "19:00–00:00", not "26–27 December 2026"
+ * which suggests a two-day programme and pushes the end time onto a second date.
+ */
+function endsAtNextMidnight(event) {
+  const start = (event.startDate || '').slice(0, 10);
+  const end = (event.endDate || '').slice(0, 10);
+  const endTime = (event.endDate || '').slice(11, 16);
+  if (!start || !end || end === start || endTime !== '00:00') return false;
+  const next = new Date(`${start}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return end === next.toISOString().slice(0, 10);
+}
+
 export function formatDateRange(event) {
   const start = (event.startDate || '').slice(0, 10);
-  const end = (event.endDate || event.startDate || '').slice(0, 10);
+  const end = endsAtNextMidnight(event)
+    ? start
+    : (event.endDate || event.startDate || '').slice(0, 10);
   if (!start) return '';
   if (!end || end === start) {
     return enDate(start, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -72,7 +90,7 @@ export function formatTimeRange(event, { withDays = false } = {}) {
   const start = event.startDate || '';
   const end = event.endDate || start;
   const hm = (iso) => (iso.length >= 16 ? iso.slice(11, 16) : '');
-  const multiDay = start.slice(0, 10) !== end.slice(0, 10);
+  const multiDay = start.slice(0, 10) !== end.slice(0, 10) && !endsAtNextMidnight(event);
   if (!multiDay) return `${hm(start)}–${hm(end)}`;
   if (!withDays) return `${hm(start)}–${hm(end)}`;
   const day = (iso) => enDate(iso, { weekday: 'short', day: 'numeric', month: 'short' });
