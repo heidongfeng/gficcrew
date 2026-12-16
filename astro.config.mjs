@@ -62,13 +62,16 @@ const ICP = VARIANT === 'cn' ? process.env.PUBLIC_ICP || MODE_ENV.PUBLIC_ICP || 
  * 资源一致性检查只比非哈希文件，改名不会被判成「两个变体不一致」），但不再命中内容包的
  * 过滤规则，因此发布和兜底同步都会带上它；路径里仍含 "admin-assets" 字样，
  * server-pull.sh 里那句后台资源路径校验照旧通过。
+ *
+ * 双变体都改名：gh-pages 上挂着公开的 .com 站点，它的 /admin/ 页面（虽然被 .htaccess 拦成
+ * 404）引用的资源若还叫 admin.*，会因为「公开包含后台文件」守卫而拦住整个发布流程；
+ * 两边的后台资源同名，国内站从 .com 的 cn-bundle.txt 拉包时也只需要一份文件。
  */
 function cnAdminAssets() {
   return {
     name: 'gfic-cn-admin-assets',
     hooks: {
       'astro:build:done': async ({ dir }) => {
-        if (VARIANT !== 'cn') return;
         const root = dir instanceof URL ? fileURLToPath(dir) : String(dir);
         const adminHtml = path.join(root, 'admin', 'index.html');
         if (!fs.existsSync(adminHtml)) return;

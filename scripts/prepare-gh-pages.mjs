@@ -143,6 +143,8 @@ const isExcluded = (rel) => {
   if (SSR_ENTRY_DIRS.has(rel)) return true;
   if (rel === 'admin' || rel.startsWith('admin/')) return true;
   if (rel.startsWith('_astro/admin.')) return true;
+  // gfic-admin-assets.* 例外：那是 .cn 后台页面的 JS/CSS，经国内包在 .cn 站点提供；
+  // 页面本身仍被排除在 gh-pages 之外（/admin/ 在 .com 上是 404），资源只作为国内包的一部分存在。
   // The China bundle must come from dist-cn, never from dist-global.
   if (rel === 'cn-bundle.txt') return true;
   return false;

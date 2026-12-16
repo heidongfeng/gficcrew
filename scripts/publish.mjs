@@ -146,7 +146,9 @@ const files = [];
   }
 })(GH);
 
-const leaks = files.filter((f) => f.startsWith('admin/') || /^_astro\/admin[.-]/.test(f));
+// _astro/gfic-admin-assets.* 是 .cn 后台改名后的 JS/CSS（见 astro.config.mjs）：
+// 只随 cn-bundle.txt 提供给国内站，.com 上没有任何页面引用它，且已避开 /admin/ 路径。
+const leaks = files.filter((f) => f.startsWith('admin/') || (/^_astro\/admin[.-]/.test(f) && !/^_astro\/gfic-admin-assets\./.test(f)));
 const hasCname = files.includes('CNAME');
 const hasNojekyll = files.includes('.nojekyll');
 const hasCnBundle = files.includes('cn-bundle.txt');
